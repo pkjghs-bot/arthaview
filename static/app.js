@@ -66,6 +66,7 @@ const INDICATORS = [
   { id: "ADX", name: "Average directional index", cat: "Trend", tab: "Indicators", side: "technicals", pane: null, engine: "API:adx" },
   { id: "ATR", name: "Average true range", cat: "Volatility", tab: "Indicators", side: "technicals", pane: null, engine: "API:atr" },
   { id: "BOP", name: "Balance of power", cat: "Momentum", tab: "Indicators", side: "technicals", pane: null, engine: "API:bop" },
+  { id: "BBMA", name: "BBMA Trend (BB + MA5/10 + EMA50)", cat: "Trend", tab: "Indicators", side: "technicals", pane: "candle_pane", engine: "API:bbma" },
   { id: "BBTREND", name: "BBTrend", cat: "Trend", tab: "Indicators", side: "technicals", pane: null, engine: "API:bbtrend" },
   { id: "BB_PCTB", name: "Bollinger Bands %b", cat: "Volatility", tab: "Indicators", side: "technicals", pane: null, engine: "API:bb_pctb" },
   { id: "BBW", name: "Bollinger BandWidth", cat: "Volatility", tab: "Indicators", side: "technicals", pane: null, engine: "API:bbw" },
@@ -287,6 +288,7 @@ function syncActiveSlotGlobals() {
     const activeBars = slot.candleMode === "heikin_ashi" ? computeHeikinAshi(slot.rawBars) : slot.rawBars;
     updateOhlcLegend(activeBars[activeBars.length - 1]);
   }
+  renderChartLegend();
 }
 
 function renderHeaderAndQuote(sym, s) {
@@ -503,7 +505,542 @@ function renderIndicators(filter = "") {
   }).join("");
 }
 
+// Track chart symbol & active indicators for the floating hide/show legend
+let candlesVisible = true;
+let activeIndMeta = []; // [{ id, name, regName, pane, visible, valuesText }]
+
+const BBMA_COLORS = {
+  BB_Mid: "#2563eb",
+  BB_Upper: "#3b82f6",
+  BB_Lower: "#3b82f6",
+  MA5_High: "#dc2626",
+  MA10_High: "#eab308",
+  MA5_Low: "#7e22ce",
+  MA10_Low: "#ea580c",
+  EMA50: "#f97316",
+};
+
+function renderChartLegend() {
+  const el = document.getElementById("chartLegend");
+  if (!el) return;
+
+  const tfDisplay = currentRange || currentTf;
+  const symHtml = `
+    <div class="legend-pill ${candlesVisible ? "" : "is-hidden"}">
+      <span class="legend-title">${currentSymbol} · ${tfDisplay}</span>
+      <span class="legend-actions">
+        <button class="legend-btn" onclick="toggleCandlesVisibility()" title="${candlesVisible ? "Hide Share" : "Show Share"}">
+          <i data-lucide="${candlesVisible ? "eye" : "eye-off"}" class="icon-sm"></i>
+        </button>
+        <button class="legend-btn" onclick="openSymbolSettings()" title="Symbol Settings">
+          <i data-lucide="settings" class="icon-sm"></i>
+        </button>
+      </span>
+    </div>
+  `;
+
+  const indsHtml = activeIndMeta.map((ind) => `
+    <div class="legend-pill ${ind.visible ? "" : "is-hidden"}">
+      <span class="legend-title">${ind.name}</span>
+      ${ind.valuesText && (!ind.cfg || ind.cfg.showStatusValues !== false) ? `<span class="legend-vals">${ind.valuesText}</span>` : ""}
+      <span class="legend-actions">
+        <button class="legend-btn" onclick="toggleIndicatorVisibility('${ind.id}')" title="${ind.visible ? "Hide Indicator" : "Show Indicator"}">
+          <i data-lucide="${ind.visible ? "eye" : "eye-off"}" class="icon-sm"></i>
+        </button>
+        <button class="legend-btn" onclick="openIndSettings('${ind.id}')" title="Indicator Settings">
+          <i data-lucide="settings" class="icon-sm"></i>
+        </button>
+        <button class="legend-btn del" onclick="removeIndicatorById('${ind.id}')" title="Remove Indicator">
+          <i data-lucide="trash-2" class="icon-sm"></i>
+        </button>
+      </span>
+    </div>
+  `).join("");
+
+  el.innerHTML = symHtml + indsHtml;
+  if (window.lucide) lucide.createIcons();
+}
+
+const DEFAULT_SYM_SETTINGS = {
+  styleType: "candle_solid",
+  priceSource: "close",
+  lineColor: "#be185d",
+  priceLine: true,
+  minTick: "default",
+  vis: {
+    ticks: true,
+    minutes: true, minFrom: 1, minTo: 59,
+    hours: true, hourFrom: 1, hourTo: 24,
+    days: true, dayFrom: 1, dayTo: 366,
+    weeks: true, weekFrom: 1, weekTo: 52,
+    months: true, monthFrom: 1, monthTo: 12,
+  },
+};
+
+let symSettings = JSON.parse(localStorage.getItem("arthaview_sym_settings") || "null") || structuredClone(DEFAULT_SYM_SETTINGS);
+
+function readSymbolSettingsForm() {
+  return {
+    styleType: document.getElementById("ssStyleType").value,
+    priceSource: document.getElementById("ssPriceSource").value,
+    lineColor: document.getElementById("ssLineColor").value,
+    priceLine: document.getElementById("ssPriceLine").checked,
+    minTick: document.getElementById("ssMinTick").value,
+    vis: {
+      ticks: document.getElementById("visTicks").checked,
+      minutes: document.getElementById("visMinutes").checked,
+      minFrom: parseInt(document.getElementById("visMinFrom").value, 10) || 1,
+      minTo: parseInt(document.getElementById("visMinTo").value, 10) || 59,
+      hours: document.getElementById("visHours").checked,
+      hourFrom: parseInt(document.getElementById("visHourFrom").value, 10) || 1,
+      hourTo: parseInt(document.getElementById("visHourTo").value, 10) || 24,
+      days: document.getElementById("visDays").checked,
+      dayFrom: parseInt(document.getElementById("visDayFrom").value, 10) || 1,
+      dayTo: parseInt(document.getElementById("visDayTo").value, 10) || 366,
+      weeks: document.getElementById("visWeeks").checked,
+      weekFrom: parseInt(document.getElementById("visWeekFrom").value, 10) || 1,
+      weekTo: parseInt(document.getElementById("visWeekTo").value, 10) || 52,
+      months: document.getElementById("visMonths").checked,
+      monthFrom: parseInt(document.getElementById("visMonthFrom").value, 10) || 1,
+      monthTo: parseInt(document.getElementById("visMonthTo").value, 10) || 12,
+    },
+  };
+}
+
+function openSymbolSettings() {
+  document.getElementById("symSettingsTitle").textContent = currentSymbol;
+  document.getElementById("ssSymbolInput").value = currentSymbol;
+  document.getElementById("ssStyleType").value = symSettings.styleType;
+  document.getElementById("ssPriceSource").value = symSettings.priceSource;
+  document.getElementById("ssLineColor").value = symSettings.lineColor;
+  document.getElementById("ssPriceLine").checked = symSettings.priceLine;
+  document.getElementById("ssMinTick").value = symSettings.minTick;
+
+  const v = symSettings.vis;
+  document.getElementById("visTicks").checked = v.ticks;
+  document.getElementById("visMinutes").checked = v.minutes;
+  document.getElementById("visMinFrom").value = v.minFrom;
+  document.getElementById("visMinTo").value = v.minTo;
+  document.getElementById("visHours").checked = v.hours;
+  document.getElementById("visHourFrom").value = v.hourFrom;
+  document.getElementById("visHourTo").value = v.hourTo;
+  document.getElementById("visDays").checked = v.days;
+  document.getElementById("visDayFrom").value = v.dayFrom;
+  document.getElementById("visDayTo").value = v.dayTo;
+  document.getElementById("visWeeks").checked = v.weeks;
+  document.getElementById("visWeekFrom").value = v.weekFrom;
+  document.getElementById("visWeekTo").value = v.weekTo;
+  document.getElementById("visMonths").checked = v.months;
+  document.getElementById("visMonthFrom").value = v.monthFrom;
+  document.getElementById("visMonthTo").value = v.monthTo;
+
+  document.getElementById("ssDefaultsMenu").classList.add("hidden");
+  document.getElementById("symbolSettingsModal").classList.remove("hidden");
+  if (window.lucide) lucide.createIcons();
+}
+
+function closeSymbolSettings() {
+  document.getElementById("symbolSettingsModal").classList.add("hidden");
+}
+
+function switchSymTab(tab) {
+  document.querySelectorAll(".ss-tab").forEach((b) => b.classList.toggle("active", b.dataset.sstab === tab));
+  ["inputs", "style", "visibility"].forEach((t) => {
+    document.getElementById(`ss-tab-${t}`).classList.toggle("hidden", t !== tab);
+  });
+}
+
+function toggleSsDefaults() {
+  document.getElementById("ssDefaultsMenu").classList.toggle("hidden");
+}
+
+function resetSymbolSettings() {
+  symSettings = structuredClone(DEFAULT_SYM_SETTINGS);
+  openSymbolSettings();
+}
+
+function saveDefaultSymbolSettings() {
+  symSettings = readSymbolSettingsForm();
+  localStorage.setItem("arthaview_sym_settings", JSON.stringify(symSettings));
+  document.getElementById("ssDefaultsMenu").classList.add("hidden");
+}
+
+function isSeriesVisibleForTf(tf, vis) {
+  const m = /^(\d+)([mhdDWM])$/.exec(tf);
+  if (!m) return true;
+  const val = parseInt(m[1], 10);
+  const unit = m[2];
+  if (unit === "m") return vis.minutes && val >= vis.minFrom && val <= vis.minTo;
+  if (unit === "h") return vis.hours && val >= vis.hourFrom && val <= vis.hourTo;
+  if (unit === "d" || unit === "D") return vis.days && val >= vis.dayFrom && val <= vis.dayTo;
+  if (unit === "W") return vis.weeks && val >= vis.weekFrom && val <= vis.weekTo;
+  if (unit === "M") return vis.months && val >= vis.monthFrom && val <= vis.monthTo;
+  return true;
+}
+
+function applySymbolSettings() {
+  const newSym = document.getElementById("ssSymbolInput").value.trim().toUpperCase();
+  symSettings = readSymbolSettingsForm();
+
+  if (chart) {
+    const typeMap = { candle_solid: "candle_solid", area: "area", line: "area", ohlc: "ohlc" };
+    const mappedType = typeMap[symSettings.styleType] || "candle_solid";
+    chartSlots[activeSlotIdx].candleMode = mappedType;
+    currentCandleMode = mappedType;
+    chart.setStyles({
+      candle: {
+        type: mappedType,
+        area: {
+          lineColor: symSettings.lineColor,
+          backgroundColor: symSettings.styleType === "line" ? "rgba(0,0,0,0)" : "rgba(190, 24, 93, 0.08)",
+        },
+        priceMark: {
+          last: { show: symSettings.priceLine },
+        },
+      },
+    });
+    if (symSettings.minTick !== "default") {
+      chart.setPriceVolumePrecision(parseInt(symSettings.minTick, 10), 0);
+    }
+    const shouldShow = isSeriesVisibleForTf(currentTf, symSettings.vis);
+    if (shouldShow !== candlesVisible) toggleCandlesVisibility();
+  }
+
+  closeSymbolSettings();
+  if (newSym && newSym !== currentSymbol) {
+    selectSymbol(newSym);
+  }
+}
+
+function toggleCandlesVisibility() {
+  candlesVisible = !candlesVisible;
+  if (!chart) return;
+  chart.setStyles({
+    candle: {
+      bar: {
+        upColor: candlesVisible ? "#0d9488" : "rgba(0,0,0,0)",
+        downColor: candlesVisible ? "#e11d48" : "rgba(0,0,0,0)",
+        noChangeColor: candlesVisible ? "#64748b" : "rgba(0,0,0,0)",
+        upBorderColor: candlesVisible ? "#0d9488" : "rgba(0,0,0,0)",
+        downBorderColor: candlesVisible ? "#e11d48" : "rgba(0,0,0,0)",
+        noChangeBorderColor: candlesVisible ? "#64748b" : "rgba(0,0,0,0)",
+        upWickColor: candlesVisible ? "#0d9488" : "rgba(0,0,0,0)",
+        downWickColor: candlesVisible ? "#e11d48" : "rgba(0,0,0,0)",
+        noChangeWickColor: candlesVisible ? "#64748b" : "rgba(0,0,0,0)",
+      },
+    },
+  });
+  renderChartLegend();
+}
+
+function toggleIndicatorVisibility(id) {
+  const ind = activeIndMeta.find((x) => x.id === id);
+  if (!ind || !chart) return;
+  ind.visible = !ind.visible;
+  chart.overrideIndicator({
+    name: ind.regName,
+    visible: ind.visible,
+  }, ind.pane || undefined);
+  renderChartLegend();
+}
+
+function removeIndicatorById(id) {
+  const ind = activeIndMeta.find((x) => x.id === id);
+  if (!ind || !chart) return;
+  chart.removeIndicator(ind.pane || undefined, ind.regName);
+  if (id === "BBMA") {
+    chart.removeOverlay({ groupId: "bbma_tags" });
+  }
+  activeBackendIndicators.delete(ind.regName);
+  activeIndMeta = activeIndMeta.filter((x) => x.id !== id);
+  renderChartLegend();
+}
+
+function upsertActiveIndMeta(id, name, regName, pane, valuesText = "", extra = {}) {
+  const existing = activeIndMeta.find((x) => x.id === id);
+  if (existing) {
+    existing.name = name;
+    existing.regName = regName;
+    existing.pane = pane;
+    existing.visible = true;
+    existing.valuesText = valuesText;
+    if (extra.lines) existing.lines = extra.lines;
+    if (extra.params) existing.params = extra.params;
+  } else {
+    activeIndMeta.push({
+      id,
+      name,
+      regName,
+      pane,
+      visible: true,
+      valuesText,
+      lines: extra.lines || null,
+      params: extra.params || null,
+    });
+  }
+  renderChartLegend();
+}
+
+let editingIndId = null;
+
+function hexToRgba(hex, opacity = 100) {
+  const clean = (hex || "#4f46e5").replace("#", "");
+  const r = parseInt(clean.substring(0, 2), 16) || 79;
+  const g = parseInt(clean.substring(2, 4), 16) || 70;
+  const b = parseInt(clean.substring(4, 6), 16) || 229;
+  const a = Math.max(0, Math.min(100, Number(opacity))) / 100;
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+function getIndDefaults(ind) {
+  const saved = JSON.parse(localStorage.getItem(`arthaview_ind_cfg_${ind.id}`) || "null");
+  if (saved) return saved;
+  return {
+    params: ind.params ? [...ind.params] : [14],
+    precision: "default",
+    showStatusValues: true,
+    showPriceScale: true,
+    lines: (ind.lines || [{ name: ind.name, color: "#4f46e5", size: 2, show: true }]).map((l) => ({
+      name: l.name,
+      color: l.color || "#4f46e5",
+      size: l.size || 2,
+      show: l.show !== false,
+      opacity: l.opacity ?? 100,
+      dash: l.dash || "solid",
+      plotType: l.plotType || "line",
+    })),
+    vis: {
+      minutes: true, minFrom: 1, minTo: 59,
+      hours: true, hourFrom: 1, hourTo: 24,
+      days: true, dayFrom: 1, dayTo: 366,
+      weeks: true, weekFrom: 1, weekTo: 52,
+      months: true, monthFrom: 1, monthTo: 12,
+    },
+  };
+}
+
+function readIndSettingsForm(ind) {
+  return {
+    params: ind.cfg.params.map((_, idx) => {
+      const el = document.getElementById(`isParam_${idx}`);
+      return el ? Math.max(1, parseInt(el.value, 10) || 1) : 14;
+    }),
+    precision: document.getElementById("isPrecision").value,
+    showStatusValues: document.getElementById("isShowStatusValues").checked,
+    showPriceScale: document.getElementById("isShowPriceScale").checked,
+    lines: ind.cfg.lines.map((ln, idx) => ({
+      name: ln.name,
+      show: document.getElementById(`isLineShow_${idx}`).checked,
+      color: document.getElementById(`isLineColor_${idx}`).value,
+      plotType: document.getElementById(`isLineType_${idx}`).value,
+      dash: document.getElementById(`isLineDash_${idx}`).value,
+      size: parseFloat(document.getElementById(`isLineSize_${idx}`).value) || 2,
+      opacity: parseInt(document.getElementById(`isLineOpacity_${idx}`).value, 10) || 100,
+    })),
+    vis: {
+      minutes: document.getElementById("isVisMinutes").checked,
+      minFrom: parseInt(document.getElementById("isVisMinFrom").value, 10) || 1,
+      minTo: parseInt(document.getElementById("isVisMinTo").value, 10) || 59,
+      hours: document.getElementById("isVisHours").checked,
+      hourFrom: parseInt(document.getElementById("isVisHourFrom").value, 10) || 1,
+      hourTo: parseInt(document.getElementById("isVisHourTo").value, 10) || 24,
+      days: document.getElementById("isVisDays").checked,
+      dayFrom: parseInt(document.getElementById("isVisDayFrom").value, 10) || 1,
+      dayTo: parseInt(document.getElementById("isVisDayTo").value, 10) || 366,
+      weeks: document.getElementById("isVisWeeks").checked,
+      weekFrom: parseInt(document.getElementById("isVisWeekFrom").value, 10) || 1,
+      weekTo: parseInt(document.getElementById("isVisWeekTo").value, 10) || 52,
+      months: document.getElementById("isVisMonths").checked,
+      monthFrom: parseInt(document.getElementById("isVisMonthFrom").value, 10) || 1,
+      monthTo: parseInt(document.getElementById("isVisMonthTo").value, 10) || 12,
+    },
+  };
+}
+
+function openIndSettings(id) {
+  const ind = activeIndMeta.find((x) => x.id === id);
+  if (!ind) return;
+  editingIndId = id;
+  if (!ind.cfg) ind.cfg = getIndDefaults(ind);
+
+  document.getElementById("isModalTitle").textContent = `${ind.name} Settings`;
+
+  // INPUTS tab
+  const inputsPane = document.getElementById("is-tab-inputs");
+  inputsPane.innerHTML = ind.cfg.params.map((val, idx) => `
+    <div class="ss-row">
+      <label for="isParam_${idx}">Length / Parameter ${idx + 1}</label>
+      <input id="isParam_${idx}" type="number" class="ss-input" value="${val}" min="1" max="500" />
+    </div>
+  `).join("") || `<div style="color:var(--muted);font-size:13px;">No editable numeric inputs for this indicator.</div>`;
+
+  // STYLE tab
+  const stylePane = document.getElementById("is-tab-style");
+  const linesHtml = ind.cfg.lines.map((ln, idx) => {
+    const sz = Number(ln.size) || 2;
+    return `
+      <div class="is-style-card">
+        <div class="ss-row" style="margin-bottom:8px;">
+          <label class="ss-check">
+            <input id="isLineShow_${idx}" type="checkbox" ${ln.show !== false ? "checked" : ""} />
+            <strong>${ln.name}</strong>
+          </label>
+          <input id="isLineColor_${idx}" type="color" class="ss-color" value="${ln.color || "#4f46e5"}" />
+        </div>
+        <div class="is-style-grid">
+          <select id="isLineType_${idx}" class="ss-num" title="Plot Type">
+            <option value="line" ${ln.plotType === "line" ? "selected" : ""}>Line</option>
+            <option value="bar" ${ln.plotType === "bar" ? "selected" : ""}>Bars</option>
+            <option value="circle" ${ln.plotType === "circle" ? "selected" : ""}>Dots</option>
+          </select>
+          <select id="isLineDash_${idx}" class="ss-num" title="Line Style">
+            <option value="solid" ${ln.dash === "solid" ? "selected" : ""}>Solid</option>
+            <option value="dashed" ${ln.dash === "dashed" ? "selected" : ""}>Dashed</option>
+            <option value="dotted" ${ln.dash === "dotted" ? "selected" : ""}>Dotted</option>
+          </select>
+          <select id="isLineSize_${idx}" class="ss-num" title="Thickness">
+            <option value="1" ${sz === 1 ? "selected" : ""}>1px</option>
+            <option value="1.5" ${sz === 1.5 ? "selected" : ""}>1.5px</option>
+            <option value="2" ${sz === 2 ? "selected" : ""}>2px</option>
+            <option value="3" ${sz === 3 ? "selected" : ""}>3px</option>
+            <option value="4" ${sz === 4 ? "selected" : ""}>4px</option>
+          </select>
+          <div class="is-opacity-wrap" title="Opacity %">
+            <input id="isLineOpacity_${idx}" type="range" min="10" max="100" value="${ln.opacity ?? 100}"
+                   oninput="document.getElementById('isOpVal_${idx}').textContent = this.value + '%'" />
+            <span id="isOpVal_${idx}">${ln.opacity ?? 100}%</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  const outputHtml = `
+    <div style="border-top:1px solid var(--border); margin-top:12px; padding-top:12px;">
+      <div class="ss-row">
+        <label for="isPrecision">Precision</label>
+        <select id="isPrecision" class="ss-input" style="width:140px;">
+          <option value="default" ${ind.cfg.precision === "default" ? "selected" : ""}>Default</option>
+          <option value="0" ${ind.cfg.precision === "0" ? "selected" : ""}>1</option>
+          <option value="1" ${ind.cfg.precision === "1" ? "selected" : ""}>0.1</option>
+          <option value="2" ${ind.cfg.precision === "2" ? "selected" : ""}>0.01</option>
+          <option value="3" ${ind.cfg.precision === "3" ? "selected" : ""}>0.001</option>
+          <option value="4" ${ind.cfg.precision === "4" ? "selected" : ""}>0.0001</option>
+        </select>
+      </div>
+      <div class="ss-row">
+        <label class="ss-check">
+          <input id="isShowStatusValues" type="checkbox" ${ind.cfg.showStatusValues !== false ? "checked" : ""} />
+          <span>Values in status line</span>
+        </label>
+      </div>
+      <div class="ss-row">
+        <label class="ss-check">
+          <input id="isShowPriceScale" type="checkbox" ${ind.cfg.showPriceScale !== false ? "checked" : ""} />
+          <span>Labels on price scale</span>
+        </label>
+      </div>
+    </div>
+  `;
+
+  stylePane.innerHTML = linesHtml + outputHtml;
+
+  // VISIBILITY tab
+  const v = ind.cfg.vis;
+  document.getElementById("isVisMinutes").checked = v.minutes;
+  document.getElementById("isVisMinFrom").value = v.minFrom;
+  document.getElementById("isVisMinTo").value = v.minTo;
+  document.getElementById("isVisHours").checked = v.hours;
+  document.getElementById("isVisHourFrom").value = v.hourFrom;
+  document.getElementById("isVisHourTo").value = v.hourTo;
+  document.getElementById("isVisDays").checked = v.days;
+  document.getElementById("isVisDayFrom").value = v.dayFrom;
+  document.getElementById("isVisDayTo").value = v.dayTo;
+  document.getElementById("isVisWeeks").checked = v.weeks;
+  document.getElementById("isVisWeekFrom").value = v.weekFrom;
+  document.getElementById("isVisWeekTo").value = v.weekTo;
+  document.getElementById("isVisMonths").checked = v.months;
+  document.getElementById("isVisMonthFrom").value = v.monthFrom;
+  document.getElementById("isVisMonthTo").value = v.monthTo;
+
+  switchIndTab("style");
+  document.getElementById("isDefaultsMenu").classList.add("hidden");
+  document.getElementById("indSettingsModal").classList.remove("hidden");
+  if (window.lucide) lucide.createIcons();
+}
+
+function closeIndSettings() {
+  document.getElementById("indSettingsModal").classList.add("hidden");
+  editingIndId = null;
+}
+
+function switchIndTab(tab) {
+  document.querySelectorAll(".is-tab").forEach((b) => b.classList.toggle("active", b.dataset.istab === tab));
+  ["inputs", "style", "visibility"].forEach((t) => {
+    document.getElementById(`is-tab-${t}`).classList.toggle("hidden", t !== tab);
+  });
+}
+
+function toggleIsDefaults() {
+  document.getElementById("isDefaultsMenu").classList.toggle("hidden");
+}
+
+function resetIndSettings() {
+  const ind = activeIndMeta.find((x) => x.id === editingIndId);
+  if (!ind) return;
+  localStorage.removeItem(`arthaview_ind_cfg_${ind.id}`);
+  ind.cfg = getIndDefaults(ind);
+  openIndSettings(ind.id);
+}
+
+function saveDefaultIndSettings() {
+  const ind = activeIndMeta.find((x) => x.id === editingIndId);
+  if (!ind || !ind.cfg) return;
+  ind.cfg = readIndSettingsForm(ind);
+  localStorage.setItem(`arthaview_ind_cfg_${ind.id}`, JSON.stringify(ind.cfg));
+  document.getElementById("isDefaultsMenu").classList.add("hidden");
+}
+
+function applyIndSettings() {
+  const ind = activeIndMeta.find((x) => x.id === editingIndId);
+  if (!ind || !chart) return;
+
+  ind.cfg = readIndSettingsForm(ind);
+
+  const dashMap = { solid: [1, 0], dashed: [6, 4], dotted: [2, 3] };
+  const lineStyles = ind.cfg.lines.map((l) => ({
+    color: l.show ? hexToRgba(l.color, l.opacity) : "rgba(0,0,0,0)",
+    size: l.size,
+    style: l.dash === "solid" ? "solid" : "dashed",
+    dashedValue: dashMap[l.dash] || [1, 0],
+    smooth: false,
+  }));
+
+  ind.visible = isSeriesVisibleForTf(currentTf, ind.cfg.vis);
+
+  const overrideCfg = {
+    name: ind.regName,
+    visible: ind.visible,
+    calcParams: ind.cfg.params,
+    styles: {
+      lines: lineStyles,
+      lastValueMark: { show: ind.cfg.showPriceScale },
+      tooltip: { showRule: ind.cfg.showStatusValues ? "always" : "none" },
+    },
+  };
+  if (ind.cfg.precision !== "default") {
+    overrideCfg.precision = parseInt(ind.cfg.precision, 10);
+  }
+
+  chart.overrideIndicator(overrideCfg, ind.pane || undefined);
+  renderChartLegend();
+  closeIndSettings();
+}
+
 async function applyIndicator(id, pane, engine) {
+  const catItem = INDICATORS.find((x) => x.id === id);
+  const displayName = catItem ? catItem.name : id;
+
   // 0. Strategy Backtester entry
   if (engine && engine.startsWith("STRATEGY:")) {
     const stratName = engine.replace("STRATEGY:", "");
@@ -517,8 +1054,24 @@ async function applyIndicator(id, pane, engine) {
 
   // 1. Native KLineChart built-in or custom JS indicator (MA, EMA, BOLL, RSI, MACD, VWAP, etc.)
   if (engine && !engine.startsWith("API:")) {
-    if (pane) chart.createIndicator(engine, true, { id: pane });
-    else chart.createIndicator(engine);
+    const createdPane = pane
+      ? (chart.createIndicator(engine, true, { id: pane }), pane)
+      : chart.createIndicator(engine);
+    const actualPane = createdPane || pane;
+    const nativeInd = chart.getIndicatorByPaneId ? chart.getIndicatorByPaneId(actualPane, engine) : null;
+    const palette = ["#4f46e5", "#0d9488", "#e11d48", "#f59e0b", "#0ea5e9", "#8b5cf6"];
+    const nativeLines = nativeInd && nativeInd.figures && nativeInd.figures.length
+      ? nativeInd.figures.map((f, idx) => ({
+          name: (f.title || f.key || `Line ${idx + 1}`).replace(/:\s*$/, ""),
+          color: palette[idx % palette.length],
+          size: 1.5,
+          show: true,
+        }))
+      : [{ name: displayName, color: "#4f46e5", size: 2, show: true }];
+    const nativeParams = nativeInd && nativeInd.calcParams && nativeInd.calcParams.length
+      ? [...nativeInd.calcParams]
+      : [];
+    upsertActiveIndMeta(id, displayName, engine, actualPane, "", { lines: nativeLines, params: nativeParams });
     document.getElementById("indModal").classList.add("hidden");
     return;
   }
@@ -534,11 +1087,34 @@ async function applyIndicator(id, pane, engine) {
 
   const { data } = result;
   const colors = ["#4f46e5", "#0d9488", "#e11d48", "#f59e0b", "#0ea5e9", "#8b5cf6"];
+  const linesMeta = data.lines.map((ln, idx) => ({
+    name: ln,
+    color: id === "BBMA" ? (BBMA_COLORS[ln] || colors[idx % colors.length]) : colors[idx % colors.length],
+    size: ln === "EMA50" || ln === "MA5_High" || ln === "MA5_Low" ? 2 : 1.5,
+    show: true,
+  }));
+
   const figures = data.lines.map((lineName, idx) => ({
     key: `line_${idx}`,
     title: `${lineName}: `,
     type: "line",
-    styles: () => ({ color: colors[idx % colors.length] }),
+    styles: () => {
+      const meta = activeIndMeta.find((x) => x.regName === regName);
+      const cfgLine = meta?.cfg?.lines?.[idx];
+      if (cfgLine) {
+        const dashMap = { solid: [1, 0], dashed: [6, 4], dotted: [2, 3] };
+        return {
+          color: cfgLine.show ? hexToRgba(cfgLine.color, cfgLine.opacity) : "rgba(0,0,0,0)",
+          size: cfgLine.size,
+          style: cfgLine.dash === "solid" ? "solid" : "dashed",
+          dashedValue: dashMap[cfgLine.dash] || [1, 0],
+        };
+      }
+      return {
+        color: linesMeta[idx].color,
+        size: linesMeta[idx].size,
+      };
+    },
   }));
 
   klinecharts.registerIndicator({
@@ -558,11 +1134,84 @@ async function applyIndicator(id, pane, engine) {
         return point;
       });
     },
+    draw: id === "BBMA"
+      ? ({ ctx, visibleRange, indicator, xAxis, yAxis }) => {
+          const resultList = indicator.result;
+          const hIdx = data.lines.indexOf("MA5_High");
+          const lIdx = data.lines.indexOf("MA5_Low");
+          if (hIdx === -1 || lIdx === -1) return false;
+          ctx.save();
+          ctx.fillStyle = "rgba(225, 29, 72, 0.08)";
+          ctx.beginPath();
+          let started = false;
+          for (let i = visibleRange.from; i < visibleRange.to; i++) {
+            const val = resultList[i]?.[`line_${hIdx}`];
+            if (val == null) continue;
+            const x = xAxis.convertToPixel(i);
+            const y = yAxis.convertToPixel(val);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          }
+          for (let i = visibleRange.to - 1; i >= visibleRange.from; i--) {
+            const val = resultList[i]?.[`line_${lIdx}`];
+            if (val == null) continue;
+            ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(val));
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          return false;
+        }
+      : undefined,
   });
 
   activeBackendIndicators.set(regName, indKey);
-  if (pane) chart.createIndicator(regName, true, { id: pane });
-  else chart.createIndicator(regName);
+  const createdPane = pane
+    ? (chart.createIndicator(regName, true, { id: pane }), pane)
+    : chart.createIndicator(regName);
+
+  const lastVals = data.rows.length ? data.rows[data.rows.length - 1].values : {};
+  const valuesText = data.lines.map((ln, idx) => {
+    const c = linesMeta[idx].color;
+    const v = lastVals[ln];
+    return v != null ? `<span style="color:${c}">${Number(v).toFixed(2)}</span>` : "";
+  }).join("");
+  upsertActiveIndMeta(id, id === "BBMA" ? "BBMA TREND" : displayName, regName, createdPane || pane, valuesText, {
+    lines: linesMeta,
+    params: [14],
+  });
+
+  if (id === "BBMA") {
+    chart.removeOverlay({ groupId: "bbma_tags" });
+    data.rows.forEach((r) => {
+      const v = r.values;
+      if (v.MA5_High != null && v.BB_Upper != null && v.MA5_High > v.BB_Upper) {
+        chart.createOverlay({
+          name: "simpleTag",
+          groupId: "bbma_tags",
+          lock: true,
+          points: [{ timestamp: r.timestamp, value: v.MA5_High }],
+          styles: {
+            line: { color: "#e11d48" },
+            text: { color: "#ffffff", backgroundColor: "#e11d48", borderColor: "#e11d48" },
+          },
+          extendData: "EXT SELL",
+        }, "candle_pane");
+      } else if (v.MA5_Low != null && v.BB_Lower != null && v.MA5_Low < v.BB_Lower) {
+        chart.createOverlay({
+          name: "simpleTag",
+          groupId: "bbma_tags",
+          lock: true,
+          points: [{ timestamp: r.timestamp, value: v.MA5_Low }],
+          styles: {
+            line: { color: "#0d9488" },
+            text: { color: "#ffffff", backgroundColor: "#0d9488", borderColor: "#0d9488" },
+          },
+          extendData: "EXT BUY",
+        }, "candle_pane");
+      }
+    });
+  }
+
   document.getElementById("indModal").classList.add("hidden");
 }
 

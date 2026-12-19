@@ -160,22 +160,25 @@
         </div>
       </div>
 
-      <div id="chartGrid" class="chart-grid layout-1x1">
-        <div class="chart-pane active-pane" id="chartPane0" onclick="setActiveSlot(0)">
-          <div class="pane-bar"><span class="pane-sym" id="paneSym0">^NSEI</span><span class="pane-px mono" id="panePx0">--</span></div>
-          <div id="chartCanvas0" class="pane-canvas"></div>
-        </div>
-        <div class="chart-pane hidden" id="chartPane1" onclick="setActiveSlot(1)">
-          <div class="pane-bar"><span class="pane-sym" id="paneSym1">RELIANCE.NS</span><span class="pane-px mono" id="panePx1">--</span></div>
-          <div id="chartCanvas1" class="pane-canvas"></div>
-        </div>
-        <div class="chart-pane hidden" id="chartPane2" onclick="setActiveSlot(2)">
-          <div class="pane-bar"><span class="pane-sym" id="paneSym2">TCS.NS</span><span class="pane-px mono" id="panePx2">--</span></div>
-          <div id="chartCanvas2" class="pane-canvas"></div>
-        </div>
-        <div class="chart-pane hidden" id="chartPane3" onclick="setActiveSlot(3)">
-          <div class="pane-bar"><span class="pane-sym" id="paneSym3">HDFCBANK.NS</span><span class="pane-px mono" id="panePx3">--</span></div>
-          <div id="chartCanvas3" class="pane-canvas"></div>
+      <div class="chart-stage" style="position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0;">
+        <div id="chartLegend" class="chart-legend"></div>
+        <div id="chartGrid" class="chart-grid layout-1x1">
+          <div class="chart-pane active-pane" id="chartPane0" onclick="setActiveSlot(0)">
+            <div class="pane-bar"><span class="pane-sym" id="paneSym0">^NSEI</span><span class="pane-px mono" id="panePx0">--</span></div>
+            <div id="chartCanvas0" class="pane-canvas"></div>
+          </div>
+          <div class="chart-pane hidden" id="chartPane1" onclick="setActiveSlot(1)">
+            <div class="pane-bar"><span class="pane-sym" id="paneSym1">RELIANCE.NS</span><span class="pane-px mono" id="panePx1">--</span></div>
+            <div id="chartCanvas1" class="pane-canvas"></div>
+          </div>
+          <div class="chart-pane hidden" id="chartPane2" onclick="setActiveSlot(2)">
+            <div class="pane-bar"><span class="pane-sym" id="paneSym2">TCS.NS</span><span class="pane-px mono" id="panePx2">--</span></div>
+            <div id="chartCanvas2" class="pane-canvas"></div>
+          </div>
+          <div class="chart-pane hidden" id="chartPane3" onclick="setActiveSlot(3)">
+            <div class="pane-bar"><span class="pane-sym" id="paneSym3">HDFCBANK.NS</span><span class="pane-px mono" id="panePx3">--</span></div>
+            <div id="chartCanvas3" class="pane-canvas"></div>
+          </div>
         </div>
       </div>
 
@@ -410,6 +413,203 @@
           <div class="ind-list-head">SCRIPT NAME</div>
           <div id="indList" class="ind-list"></div>
         </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARE / SYMBOL SETTINGS MODAL -->
+  <div id="symbolSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="width: 460px; max-width: 94vw;">
+      <div class="modal-head">
+        <h3 id="symSettingsTitle">Symbol Settings</h3>
+        <button class="icon-close" onclick="closeSymbolSettings()"><i data-lucide="x"></i></button>
+      </div>
+
+      <!-- Tabs: Inputs | Style | Visibility -->
+      <div class="ss-tabs">
+        <button class="ss-tab active" data-sstab="inputs" onclick="switchSymTab('inputs')">Inputs</button>
+        <button class="ss-tab" data-sstab="style" onclick="switchSymTab('style')">Style</button>
+        <button class="ss-tab" data-sstab="visibility" onclick="switchSymTab('visibility')">Visibility</button>
+      </div>
+
+      <!-- Tab Body -->
+      <div class="ss-body">
+        <!-- INPUTS -->
+        <div id="ss-tab-inputs" class="ss-pane">
+          <div class="ss-row">
+            <label for="ssSymbolInput">Symbol</label>
+            <input id="ssSymbolInput" type="text" class="ss-input" placeholder="e.g. BSOFT.NS" />
+          </div>
+        </div>
+
+        <!-- STYLE -->
+        <div id="ss-tab-style" class="ss-pane hidden">
+          <div class="ss-row">
+            <label for="ssStyleType">Style</label>
+            <select id="ssStyleType" class="ss-input">
+              <option value="candle_solid">Candles</option>
+              <option value="area">Area</option>
+              <option value="line">Line</option>
+              <option value="ohlc">Bars (OHLC)</option>
+            </select>
+          </div>
+          <div class="ss-row">
+            <label for="ssPriceSource">Price source</label>
+            <select id="ssPriceSource" class="ss-input">
+              <option value="close">Close</option>
+              <option value="open">Open</option>
+              <option value="high">High</option>
+              <option value="low">Low</option>
+              <option value="hl2">HL2</option>
+              <option value="hlc3">HLC3</option>
+              <option value="ohlc4">OHLC4</option>
+            </select>
+          </div>
+          <div class="ss-row">
+            <label for="ssLineColor">Line color</label>
+            <input id="ssLineColor" type="color" class="ss-color" value="#be185d" />
+          </div>
+          <div class="ss-row">
+            <label class="ss-check">
+              <input id="ssPriceLine" type="checkbox" checked />
+              <span>Price line</span>
+            </label>
+          </div>
+          <div class="ss-row">
+            <label for="ssMinTick">Override min tick</label>
+            <select id="ssMinTick" class="ss-input">
+              <option value="default">Default (0.01)</option>
+              <option value="0">1</option>
+              <option value="1">0.1</option>
+              <option value="2">0.01</option>
+              <option value="3">0.001</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- VISIBILITY -->
+        <div id="ss-tab-visibility" class="ss-pane hidden">
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="visTicks" type="checkbox" checked /> Ticks</label>
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="visMinutes" type="checkbox" checked /> Minutes</label>
+            <input id="visMinFrom" type="number" class="ss-num" value="1" min="1" max="59" />
+            <span>to</span>
+            <input id="visMinTo" type="number" class="ss-num" value="59" min="1" max="59" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="visHours" type="checkbox" checked /> Hours</label>
+            <input id="visHourFrom" type="number" class="ss-num" value="1" min="1" max="24" />
+            <span>to</span>
+            <input id="visHourTo" type="number" class="ss-num" value="24" min="1" max="24" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="visDays" type="checkbox" checked /> Days</label>
+            <input id="visDayFrom" type="number" class="ss-num" value="1" min="1" max="366" />
+            <span>to</span>
+            <input id="visDayTo" type="number" class="ss-num" value="366" min="1" max="366" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="visWeeks" type="checkbox" checked /> Weeks</label>
+            <input id="visWeekFrom" type="number" class="ss-num" value="1" min="1" max="52" />
+            <span>to</span>
+            <input id="visWeekTo" type="number" class="ss-num" value="52" min="1" max="52" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="visMonths" type="checkbox" checked /> Months</label>
+            <input id="visMonthFrom" type="number" class="ss-num" value="1" min="1" max="12" />
+            <span>to</span>
+            <input id="visMonthTo" type="number" class="ss-num" value="12" min="1" max="12" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer: Defaults menu | Cancel | Ok -->
+      <div class="ss-foot">
+        <div class="ss-defaults-wrap">
+          <button class="ss-btn-ghost" onclick="toggleSsDefaults()">Defaults ▾</button>
+          <div id="ssDefaultsMenu" class="ss-defaults-menu hidden">
+            <button onclick="resetSymbolSettings()">Reset settings</button>
+            <button onclick="saveDefaultSymbolSettings()">Save as default</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="ss-btn-ghost" onclick="closeSymbolSettings()">Cancel</button>
+          <button class="ss-btn-ok" onclick="applySymbolSettings()">Ok</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- UNIVERSAL INDICATOR SETTINGS MODAL -->
+  <div id="indSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="width: 480px; max-width: 94vw;">
+      <div class="modal-head">
+        <h3 id="isModalTitle">Indicator Settings</h3>
+        <button class="icon-close" onclick="closeIndSettings()"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="ss-tabs">
+        <button class="ss-tab is-tab active" data-istab="inputs" onclick="switchIndTab('inputs')">Inputs</button>
+        <button class="ss-tab is-tab" data-istab="style" onclick="switchIndTab('style')">Style</button>
+        <button class="ss-tab is-tab" data-istab="visibility" onclick="switchIndTab('visibility')">Visibility</button>
+      </div>
+
+      <div class="ss-body" style="max-height: 360px; overflow-y: auto;">
+        <!-- Dynamic INPUTS generated per indicator -->
+        <div id="is-tab-inputs" class="is-pane"></div>
+
+        <!-- Dynamic STYLE (line colors & thickness) generated per indicator -->
+        <div id="is-tab-style" class="is-pane hidden"></div>
+
+        <!-- VISIBILITY timeframe ranges -->
+        <div id="is-tab-visibility" class="is-pane hidden">
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="isVisMinutes" type="checkbox" checked /> Minutes</label>
+            <input id="isVisMinFrom" type="number" class="ss-num" value="1" min="1" max="59" />
+            <span>to</span>
+            <input id="isVisMinTo" type="number" class="ss-num" value="59" min="1" max="59" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="isVisHours" type="checkbox" checked /> Hours</label>
+            <input id="isVisHourFrom" type="number" class="ss-num" value="1" min="1" max="24" />
+            <span>to</span>
+            <input id="isVisHourTo" type="number" class="ss-num" value="24" min="1" max="24" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="isVisDays" type="checkbox" checked /> Days</label>
+            <input id="isVisDayFrom" type="number" class="ss-num" value="1" min="1" max="366" />
+            <span>to</span>
+            <input id="isVisDayTo" type="number" class="ss-num" value="366" min="1" max="366" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="isVisWeeks" type="checkbox" checked /> Weeks</label>
+            <input id="isVisWeekFrom" type="number" class="ss-num" value="1" min="1" max="52" />
+            <span>to</span>
+            <input id="isVisWeekTo" type="number" class="ss-num" value="52" min="1" max="52" />
+          </div>
+          <div class="ss-vis-row">
+            <label class="ss-check"><input id="isVisMonths" type="checkbox" checked /> Months</label>
+            <input id="isVisMonthFrom" type="number" class="ss-num" value="1" min="1" max="12" />
+            <span>to</span>
+            <input id="isVisMonthTo" type="number" class="ss-num" value="12" min="1" max="12" />
+          </div>
+        </div>
+      </div>
+
+      <div class="ss-foot">
+        <div class="ss-defaults-wrap">
+          <button class="ss-btn-ghost" onclick="toggleIsDefaults()">Defaults ▾</button>
+          <div id="isDefaultsMenu" class="ss-defaults-menu hidden">
+            <button onclick="resetIndSettings()">Reset settings</button>
+            <button onclick="saveDefaultIndSettings()">Save as default</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="ss-btn-ghost" onclick="closeIndSettings()">Cancel</button>
+          <button class="ss-btn-ok" onclick="applyIndSettings()">Ok</button>
+        </div>
       </div>
     </div>
   </div>

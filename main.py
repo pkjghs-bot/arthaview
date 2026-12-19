@@ -533,6 +533,22 @@ def _build_tech_rat(c: pd.Series) -> pd.Series:
     return pd.Series(s1 + s2 + s3 + s4, index=c.index, name="Rating")
 
 
+def _build_bbma(h: pd.Series, l: pd.Series, c: pd.Series) -> pd.DataFrame | None:
+    bb = ta.bbands(c, length=20, std=2)
+    if bb is None or bb.shape[1] < 3:
+        return None
+    return pd.DataFrame({
+        "BB_Upper": bb.iloc[:, 2],
+        "BB_Mid": bb.iloc[:, 1],
+        "BB_Lower": bb.iloc[:, 0],
+        "MA5_High": ta.wma(h, length=5),
+        "MA10_High": ta.wma(h, length=10),
+        "MA5_Low": ta.wma(l, length=5),
+        "MA10_Low": ta.wma(l, length=10),
+        "EMA50": ta.ema(c, length=50),
+    }, index=c.index)
+
+
 @app.get("/api/indicator/{symbol}")
 def get_indicator(symbol: str, name: str, tf: str = "1D", range_key: str = ""):
     """Universal copyright-safe indicator engine using MIT-licensed pandas-ta."""
@@ -638,6 +654,7 @@ def get_indicator(symbol: str, name: str, tf: str = "1D", range_key: str = ""):
         "rsidiv": lambda: (lambda r: pd.DataFrame({"RSI": r, "RSI_MA": r.rolling(14).mean()}, index=df.index))(ta.rsi(c, length=14)),
         "tech_rat": lambda: _build_tech_rat(c),
         "tsi_tr": lambda: c.rolling(14).corr(pd.Series(np.arange(len(c)), index=df.index)),
+        "bbma": lambda: _build_bbma(h, l, c),
     }
 
     if key not in builders:
