@@ -67,6 +67,7 @@ const INDICATORS = [
   { id: "ATR", name: "Average true range", cat: "Volatility", tab: "Indicators", side: "technicals", pane: null, engine: "API:atr" },
   { id: "BOP", name: "Balance of power", cat: "Momentum", tab: "Indicators", side: "technicals", pane: null, engine: "API:bop" },
   { id: "BBMA", name: "BBMA Trend (BB + MA5/10 + EMA50)", cat: "Trend", tab: "Indicators", side: "technicals", pane: "candle_pane", engine: "API:bbma" },
+  { id: "BBMA_MOMENTUM", name: "BBMA Momentum (Trend Spread)", cat: "Momentum", tab: "Indicators", side: "technicals", pane: null, engine: "API:bbma_momentum" },
   { id: "BBTREND", name: "BBTrend", cat: "Trend", tab: "Indicators", side: "technicals", pane: null, engine: "API:bbtrend" },
   { id: "BB_PCTB", name: "Bollinger Bands %b", cat: "Volatility", tab: "Indicators", side: "technicals", pane: null, engine: "API:bb_pctb" },
   { id: "BBW", name: "Bollinger BandWidth", cat: "Volatility", tab: "Indicators", side: "technicals", pane: null, engine: "API:bbw" },
@@ -418,10 +419,28 @@ async function loadSlotData(slotIdx = activeSlotIdx) {
 
   if (slotIdx === activeSlotIdx) {
     syncActiveSlotGlobals();
+    if (slot.chart) slot.chart.removeOverlay({ groupId: "bbma_tags" });
     if (activeBackendIndicators.size > 0) {
       await Promise.all(
-        [...activeBackendIndicators.entries()].map(([regName, apiName]) => fetchApiIndicator(regName, apiName))
+        [...activeBackendIndicators.entries()].map(async ([regName, apiName]) => {
+          const resInd = await fetchApiIndicator(regName, apiName);
+          const meta = activeIndMeta.find((x) => x.regName === regName);
+          if (meta) {
+            if (resInd.ok && resInd.data.rows.length) {
+              const lastVals = resInd.data.rows[resInd.data.rows.length - 1].values;
+              const keys = meta.lines ? meta.lines.map((l) => l.key || l.name) : resInd.data.lines;
+              meta.valuesText = keys.slice(0, 6).map((ln, idx) => {
+                const c = meta.lines?.[idx]?.color || "#4f46e5";
+                const v = lastVals[ln];
+                return v != null ? `<span style="color:${c}">${Number(v).toFixed(2)}</span>` : "";
+              }).join("");
+            } else {
+              meta.valuesText = "";
+            }
+          }
+        })
       );
+      renderChartLegend();
     }
   }
 
@@ -792,15 +811,52 @@ function hexToRgba(hex, opacity = 100) {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
+const BBMA_FULL_STYLE = {
+  lines: [
+    { key: "Mid_BB",   name: "Mid BB",    color: "#2563eb", size: 2, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+    { key: "Top_BB",   name: "Top BB",    color: "#3b82f6", size: 1, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+    { key: "Low_BB",   name: "Low BB",    color: "#3b82f6", size: 1, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+    { key: "Dev1_Top", name: "Dev 1 Top", color: "#60a5fa", size: 1, show: false, opacity: 70,  dash: "dotted", plotType: "line" },
+    { key: "Dev1_Low", name: "Dev 1 Low", color: "#60a5fa", size: 1, show: false, opacity: 70,  dash: "dotted", plotType: "line" },
+    { key: "Dev2_Top", name: "Dev 2 Top", color: "#93c5fd", size: 1, show: false, opacity: 70,  dash: "dotted", plotType: "line" },
+    { key: "Dev2_Low", name: "Dev 2 Low", color: "#93c5fd", size: 1, show: false, opacity: 70,  dash: "dotted", plotType: "line" },
+    { key: "MAHI_5",   name: "MAHI 5",    color: "#dc2626", size: 2, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+    { key: "MAHI_10",  name: "MAHI 10",   color: "#eab308", size: 1, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+    { key: "MALO_5",   name: "MALO 5",    color: "#7e22ce", size: 2, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+    { key: "MALO_10",  name: "MALO 10",   color: "#ea580c", size: 1, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+    { key: "EMA_50",   name: "EMA 50",    color: "#f97316", size: 2, show: true,  opacity: 100, dash: "solid",  plotType: "line" },
+  ],
+  signals: [
+    { key: "CSD_Up",        name: "CSD Up",        short: "CSD",  show: true,  color: "#0d9488", location: "below_bar", shape: "triangle_up" },
+    { key: "CSD_Down",      name: "CSD Down",      short: "CSD",  show: true,  color: "#e11d48", location: "above_bar", shape: "triangle_down" },
+    { key: "Extreme_Up",    name: "Extreme Up",    short: "EXT",  show: true,  color: "#0d9488", location: "below_bar", shape: "label" },
+    { key: "Extreme_Down",  name: "Extreme Down",  short: "EXT",  show: true,  color: "#e11d48", location: "above_bar", shape: "label" },
+    { key: "Momentum_Up",   name: "Momentum Up",   short: "MOM",  show: false, color: "#2563eb", location: "above_bar", shape: "circle" },
+    { key: "Momentum_Down", name: "Momentum Down", short: "MOM",  show: false, color: "#f97316", location: "below_bar", shape: "circle" },
+    { key: "Fractal_Up",    name: "Fractal Up",    short: "FRAC", show: true,  color: "#eab308", location: "above_bar", shape: "triangle_down" },
+    { key: "Fractal_Down",  name: "Fractal Down",  short: "FRAC", show: true,  color: "#eab308", location: "below_bar", shape: "triangle_up" },
+  ],
+  backgrounds: [
+    { key: "bg_fractal", name: "Fractal Background", show: false, color: "#eab308", opacity: 8 },
+    { key: "bg_bb",      name: "BB Background",      show: true,  color: "#3b82f6", opacity: 6 },
+    { key: "bg_mahi",    name: "MAHI Background",    show: true,  color: "#e11d48", opacity: 10 },
+    { key: "bg_malo",    name: "MALO Background",    show: true,  color: "#7e22ce", opacity: 10 },
+  ],
+};
+
 function getIndDefaults(ind) {
   const saved = JSON.parse(localStorage.getItem(`arthaview_ind_cfg_${ind.id}`) || "null");
   if (saved) return saved;
+  const baseLines = ind.id === "BBMA"
+    ? BBMA_FULL_STYLE.lines
+    : (ind.lines || [{ name: ind.name, color: "#4f46e5", size: 2, show: true }]);
   return {
     params: ind.params ? [...ind.params] : [14],
     precision: "default",
     showStatusValues: true,
     showPriceScale: true,
-    lines: (ind.lines || [{ name: ind.name, color: "#4f46e5", size: 2, show: true }]).map((l) => ({
+    lines: baseLines.map((l) => ({
+      key: l.key,
       name: l.name,
       color: l.color || "#4f46e5",
       size: l.size || 2,
@@ -809,6 +865,8 @@ function getIndDefaults(ind) {
       dash: l.dash || "solid",
       plotType: l.plotType || "line",
     })),
+    signals: ind.id === "BBMA" ? BBMA_FULL_STYLE.signals.map((s) => ({ ...s })) : [],
+    backgrounds: ind.id === "BBMA" ? BBMA_FULL_STYLE.backgrounds.map((b) => ({ ...b })) : [],
     vis: {
       minutes: true, minFrom: 1, minTo: 59,
       hours: true, hourFrom: 1, hourTo: 24,
@@ -829,6 +887,7 @@ function readIndSettingsForm(ind) {
     showStatusValues: document.getElementById("isShowStatusValues").checked,
     showPriceScale: document.getElementById("isShowPriceScale").checked,
     lines: ind.cfg.lines.map((ln, idx) => ({
+      key: ln.key,
       name: ln.name,
       show: document.getElementById(`isLineShow_${idx}`).checked,
       color: document.getElementById(`isLineColor_${idx}`).value,
@@ -836,6 +895,19 @@ function readIndSettingsForm(ind) {
       dash: document.getElementById(`isLineDash_${idx}`).value,
       size: parseFloat(document.getElementById(`isLineSize_${idx}`).value) || 2,
       opacity: parseInt(document.getElementById(`isLineOpacity_${idx}`).value, 10) || 100,
+    })),
+    signals: (ind.cfg.signals || []).map((sg, idx) => ({
+      ...sg,
+      show: document.getElementById(`isSigShow_${idx}`)?.checked ?? sg.show,
+      color: document.getElementById(`isSigColor_${idx}`)?.value || sg.color,
+      location: document.getElementById(`isSigLoc_${idx}`)?.value || sg.location,
+      shape: document.getElementById(`isSigShape_${idx}`)?.value || sg.shape,
+    })),
+    backgrounds: (ind.cfg.backgrounds || []).map((bg, idx) => ({
+      ...bg,
+      show: document.getElementById(`isBgShow_${idx}`)?.checked ?? bg.show,
+      color: document.getElementById(`isBgColor_${idx}`)?.value || bg.color,
+      opacity: parseInt(document.getElementById(`isBgOp_${idx}`)?.value, 10) || bg.opacity,
     })),
     vis: {
       minutes: document.getElementById("isVisMinutes").checked,
@@ -915,6 +987,43 @@ function openIndSettings(id) {
     `;
   }).join("");
 
+  const signalsHtml = (ind.cfg.signals || []).map((sg, idx) => `
+    <div class="is-style-card">
+      <div class="ss-row" style="margin-bottom:8px;">
+        <label class="ss-check">
+          <input id="isSigShow_${idx}" type="checkbox" ${sg.show ? "checked" : ""} />
+          <strong>${sg.name}</strong>
+        </label>
+        <input id="isSigColor_${idx}" type="color" class="ss-color" value="${sg.color}" />
+      </div>
+      <div class="is-style-grid" style="grid-template-columns: 1fr 1fr;">
+        <select id="isSigLoc_${idx}" class="ss-num">
+          <option value="above_bar" ${sg.location === "above_bar" ? "selected" : ""}>Above bar</option>
+          <option value="below_bar" ${sg.location === "below_bar" ? "selected" : ""}>Below bar</option>
+        </select>
+        <select id="isSigShape_${idx}" class="ss-num">
+          <option value="label" ${sg.shape === "label" ? "selected" : ""}>Label</option>
+          <option value="triangle_up" ${sg.shape === "triangle_up" ? "selected" : ""}>Triangle Up</option>
+          <option value="triangle_down" ${sg.shape === "triangle_down" ? "selected" : ""}>Triangle Down</option>
+          <option value="circle" ${sg.shape === "circle" ? "selected" : ""}>Circle</option>
+        </select>
+      </div>
+    </div>
+  `).join("");
+
+  const bgHtml = (ind.cfg.backgrounds || []).map((bg, idx) => `
+    <div class="ss-row">
+      <label class="ss-check">
+        <input id="isBgShow_${idx}" type="checkbox" ${bg.show ? "checked" : ""} />
+        <span>${bg.name}</span>
+      </label>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <input id="isBgColor_${idx}" type="color" class="ss-color" value="${bg.color}" />
+        <input id="isBgOp_${idx}" type="range" min="2" max="40" value="${bg.opacity}" style="width:72px;" />
+      </div>
+    </div>
+  `).join("");
+
   const outputHtml = `
     <div style="border-top:1px solid var(--border); margin-top:12px; padding-top:12px;">
       <div class="ss-row">
@@ -943,7 +1052,10 @@ function openIndSettings(id) {
     </div>
   `;
 
-  stylePane.innerHTML = linesHtml + outputHtml;
+  stylePane.innerHTML = linesHtml +
+    (signalsHtml ? `<div style="margin:12px 0 8px;font-size:11px;font-weight:700;color:var(--muted);">SIGNALS &amp; SHAPES</div>` + signalsHtml : "") +
+    (bgHtml ? `<div style="margin:12px 0 8px;font-size:11px;font-weight:700;color:var(--muted);">BACKGROUNDS</div>` + bgHtml : "") +
+    outputHtml;
 
   // VISIBILITY tab
   const v = ind.cfg.vis;
@@ -1087,16 +1199,42 @@ async function applyIndicator(id, pane, engine) {
 
   const { data } = result;
   const colors = ["#4f46e5", "#0d9488", "#e11d48", "#f59e0b", "#0ea5e9", "#8b5cf6"];
-  const linesMeta = data.lines.map((ln, idx) => ({
-    name: ln,
-    color: id === "BBMA" ? (BBMA_COLORS[ln] || colors[idx % colors.length]) : colors[idx % colors.length],
-    size: ln === "EMA50" || ln === "MA5_High" || ln === "MA5_Low" ? 2 : 1.5,
-    show: true,
-  }));
+  const isBbma = id === "BBMA";
+  const plotKeys = isBbma ? BBMA_FULL_STYLE.lines.map((l) => l.key) : data.lines;
 
-  const figures = data.lines.map((lineName, idx) => ({
+  const linesMeta = isBbma
+    ? BBMA_FULL_STYLE.lines.map((l) => ({ ...l }))
+    : plotKeys.map((ln, idx) => ({
+        key: ln,
+        name: ln,
+        color: colors[idx % colors.length],
+        size: 1.5,
+        show: true,
+        opacity: 100,
+        dash: "solid",
+        plotType: "line",
+      }));
+
+  // Seed meta & cfg before registering/creating so initial visibility (e.g. Dev1/Dev2 unchecked) applies immediately
+  const lastVals = data.rows.length ? data.rows[data.rows.length - 1].values : {};
+  const valuesText = plotKeys.slice(0, 6).map((ln, idx) => {
+    const c = linesMeta[idx].color;
+    const v = lastVals[ln];
+    return v != null ? `<span style="color:${c}">${Number(v).toFixed(2)}</span>` : "";
+  }).join("");
+
+  upsertActiveIndMeta(id, isBbma ? "BBMA TREND" : displayName, regName, pane || "candle_pane", valuesText, {
+    lines: linesMeta,
+    params: [14],
+  });
+  const activeMeta = activeIndMeta.find((x) => x.id === id);
+  if (activeMeta && !activeMeta.cfg) {
+    activeMeta.cfg = getIndDefaults(activeMeta);
+  }
+
+  const figures = plotKeys.map((lineName, idx) => ({
     key: `line_${idx}`,
-    title: `${lineName}: `,
+    title: `${linesMeta[idx].name}: `,
     type: "line",
     styles: () => {
       const meta = activeIndMeta.find((x) => x.regName === regName);
@@ -1111,7 +1249,7 @@ async function applyIndicator(id, pane, engine) {
         };
       }
       return {
-        color: linesMeta[idx].color,
+        color: linesMeta[idx].show ? linesMeta[idx].color : "rgba(0,0,0,0)",
         size: linesMeta[idx].size,
       };
     },
@@ -1128,37 +1266,119 @@ async function applyIndicator(id, pane, engine) {
       return dataList.map((k) => {
         const vals = store.dataMap.get(k.timestamp) || {};
         const point = {};
-        store.lines.forEach((lineName, idx) => {
+        plotKeys.forEach((lineName, idx) => {
           point[`line_${idx}`] = vals[lineName] ?? null;
         });
         return point;
       });
     },
-    draw: id === "BBMA"
+    draw: isBbma
       ? ({ ctx, visibleRange, indicator, xAxis, yAxis }) => {
+          const meta = activeIndMeta.find((x) => x.regName === regName);
+          if (meta && !meta.visible) return false;
+          const store = backendIndicatorData[regName];
+          const cfg = meta?.cfg;
           const resultList = indicator.result;
-          const hIdx = data.lines.indexOf("MA5_High");
-          const lIdx = data.lines.indexOf("MA5_Low");
-          if (hIdx === -1 || lIdx === -1) return false;
-          ctx.save();
-          ctx.fillStyle = "rgba(225, 29, 72, 0.08)";
-          ctx.beginPath();
-          let started = false;
-          for (let i = visibleRange.from; i < visibleRange.to; i++) {
-            const val = resultList[i]?.[`line_${hIdx}`];
-            if (val == null) continue;
-            const x = xAxis.convertToPixel(i);
-            const y = yAxis.convertToPixel(val);
-            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          const dataList = chart ? chart.getDataList() : [];
+
+          const fillBand = (topKey, botKey, bgCfg) => {
+            if (!bgCfg || !bgCfg.show) return;
+            const tIdx = plotKeys.indexOf(topKey);
+            const bIdx = plotKeys.indexOf(botKey);
+            if (tIdx === -1 || bIdx === -1) return;
+            ctx.save();
+            ctx.fillStyle = hexToRgba(bgCfg.color, bgCfg.opacity);
+            ctx.beginPath();
+            let started = false;
+            for (let i = visibleRange.from; i < visibleRange.to; i++) {
+              const val = resultList[i]?.[`line_${tIdx}`];
+              if (val == null) continue;
+              const x = xAxis.convertToPixel(i);
+              const y = yAxis.convertToPixel(val);
+              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+            }
+            for (let i = visibleRange.to - 1; i >= visibleRange.from; i--) {
+              const val = resultList[i]?.[`line_${bIdx}`];
+              if (val == null) continue;
+              ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(val));
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          };
+
+          const bgs = cfg?.backgrounds || BBMA_FULL_STYLE.backgrounds;
+          const bgByKey = Object.fromEntries(bgs.map((b) => [b.key, b]));
+          fillBand("Top_BB", "Low_BB", bgByKey.bg_bb);
+          fillBand("MAHI_5", "MAHI_10", bgByKey.bg_mahi);
+          fillBand("MALO_5", "MALO_10", bgByKey.bg_malo);
+
+          const fracBg = bgByKey.bg_fractal;
+          if (fracBg && fracBg.show && store) {
+            ctx.save();
+            ctx.fillStyle = hexToRgba(fracBg.color, fracBg.opacity);
+            for (let i = visibleRange.from; i < visibleRange.to; i++) {
+              const k = dataList[i];
+              const vals = k ? store.dataMap.get(k.timestamp) : null;
+              if (vals && (vals.Fractal_Up != null || vals.Fractal_Down != null)) {
+                const x = xAxis.convertToPixel(i);
+                ctx.fillRect(x - 4, 0, 8, ctx.canvas.height);
+              }
+            }
+            ctx.restore();
           }
-          for (let i = visibleRange.to - 1; i >= visibleRange.from; i--) {
-            const val = resultList[i]?.[`line_${lIdx}`];
-            if (val == null) continue;
-            ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(val));
+
+          // Draw configured BBMA signal shapes & labels
+          const sigs = cfg?.signals || BBMA_FULL_STYLE.signals;
+          if (store && dataList.length) {
+            ctx.save();
+            ctx.font = "700 10px 'Plus Jakarta Sans', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+
+            for (let i = visibleRange.from; i < visibleRange.to; i++) {
+              const k = dataList[i];
+              const vals = k ? store.dataMap.get(k.timestamp) : null;
+              if (!vals) continue;
+              const x = xAxis.convertToPixel(i);
+
+              sigs.forEach((sg) => {
+                if (!sg.show || vals[sg.key] == null) return;
+                const isAbove = sg.location === "above_bar";
+                const anchorPrice = isAbove ? k.high : k.low;
+                const y = yAxis.convertToPixel(anchorPrice) + (isAbove ? -14 : 14);
+                ctx.fillStyle = sg.color;
+
+                if (sg.shape === "triangle_up") {
+                  ctx.beginPath();
+                  ctx.moveTo(x, y - 5);
+                  ctx.lineTo(x - 5, y + 4);
+                  ctx.lineTo(x + 5, y + 4);
+                  ctx.closePath();
+                  ctx.fill();
+                } else if (sg.shape === "triangle_down") {
+                  ctx.beginPath();
+                  ctx.moveTo(x, y + 5);
+                  ctx.lineTo(x - 5, y - 4);
+                  ctx.lineTo(x + 5, y - 4);
+                  ctx.closePath();
+                  ctx.fill();
+                } else if (sg.shape === "circle") {
+                  ctx.beginPath();
+                  ctx.arc(x, y, 4, 0, Math.PI * 2);
+                  ctx.fill();
+                } else {
+                  const text = `${sg.short || sg.key} ${sg.key.endsWith("Up") ? "BUY" : "SELL"}`;
+                  const w = ctx.measureText(text).width + 10;
+                  ctx.fillRect(x - w / 2, y - 8, w, 16);
+                  ctx.fillStyle = "#ffffff";
+                  ctx.fillText(text, x, y);
+                }
+              });
+            }
+            ctx.restore();
           }
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
+
           return false;
         }
       : undefined,
@@ -1169,47 +1389,13 @@ async function applyIndicator(id, pane, engine) {
     ? (chart.createIndicator(regName, true, { id: pane }), pane)
     : chart.createIndicator(regName);
 
-  const lastVals = data.rows.length ? data.rows[data.rows.length - 1].values : {};
-  const valuesText = data.lines.map((ln, idx) => {
-    const c = linesMeta[idx].color;
-    const v = lastVals[ln];
-    return v != null ? `<span style="color:${c}">${Number(v).toFixed(2)}</span>` : "";
-  }).join("");
-  upsertActiveIndMeta(id, id === "BBMA" ? "BBMA TREND" : displayName, regName, createdPane || pane, valuesText, {
+  upsertActiveIndMeta(id, isBbma ? "BBMA TREND" : displayName, regName, createdPane || pane, valuesText, {
     lines: linesMeta,
     params: [14],
   });
 
-  if (id === "BBMA") {
+  if (isBbma) {
     chart.removeOverlay({ groupId: "bbma_tags" });
-    data.rows.forEach((r) => {
-      const v = r.values;
-      if (v.MA5_High != null && v.BB_Upper != null && v.MA5_High > v.BB_Upper) {
-        chart.createOverlay({
-          name: "simpleTag",
-          groupId: "bbma_tags",
-          lock: true,
-          points: [{ timestamp: r.timestamp, value: v.MA5_High }],
-          styles: {
-            line: { color: "#e11d48" },
-            text: { color: "#ffffff", backgroundColor: "#e11d48", borderColor: "#e11d48" },
-          },
-          extendData: "EXT SELL",
-        }, "candle_pane");
-      } else if (v.MA5_Low != null && v.BB_Lower != null && v.MA5_Low < v.BB_Lower) {
-        chart.createOverlay({
-          name: "simpleTag",
-          groupId: "bbma_tags",
-          lock: true,
-          points: [{ timestamp: r.timestamp, value: v.MA5_Low }],
-          styles: {
-            line: { color: "#0d9488" },
-            text: { color: "#ffffff", backgroundColor: "#0d9488", borderColor: "#0d9488" },
-          },
-          extendData: "EXT BUY",
-        }, "candle_pane");
-      }
-    });
   }
 
   document.getElementById("indModal").classList.add("hidden");

@@ -534,18 +534,62 @@ def _build_tech_rat(c: pd.Series) -> pd.Series:
 
 
 def _build_bbma(h: pd.Series, l: pd.Series, c: pd.Series) -> pd.DataFrame | None:
-    bb = ta.bbands(c, length=20, std=2)
-    if bb is None or bb.shape[1] < 3:
+    bb2 = ta.bbands(c, length=20, std=2)
+    bb1 = ta.bbands(c, length=20, std=1)
+    if bb2 is None or bb1 is None or bb2.shape[1] < 3 or bb1.shape[1] < 3:
         return None
+    bb_low, bb_mid, bb_up = bb2.iloc[:, 0], bb2.iloc[:, 1], bb2.iloc[:, 2]
+    dev1_low, dev1_up = bb1.iloc[:, 0], bb1.iloc[:, 2]
+
+    ma5_h = ta.wma(h, length=5)
+    ma10_h = ta.wma(h, length=10)
+    ma5_l = ta.wma(l, length=5)
+    ma10_l = ta.wma(l, length=10)
+    ema50 = ta.ema(c, length=50)
+
+    # Signal flags (price anchor when triggered, NaN otherwise)
+    csd_up = np.where((c > ma5_h) & (c.shift(1) <= ma5_h.shift(1)), l, np.nan)
+    csd_dn = np.where((c < ma5_l) & (c.shift(1) >= ma5_l.shift(1)), h, np.nan)
+    ext_up = np.where((ma5_l < bb_low) & (ma5_l.shift(1) >= bb_low.shift(1)), l, np.nan)
+    ext_dn = np.where((ma5_h > bb_up) & (ma5_h.shift(1) <= bb_up.shift(1)), h, np.nan)
+    mom_up = np.where(c > bb_up, h, np.nan)
+    mom_dn = np.where(c < bb_low, l, np.nan)
+    frac_up = np.where(h == h.rolling(5, center=True).max(), h, np.nan)
+    frac_dn = np.where(l == l.rolling(5, center=True).min(), l, np.nan)
+
     return pd.DataFrame({
-        "BB_Upper": bb.iloc[:, 2],
-        "BB_Mid": bb.iloc[:, 1],
-        "BB_Lower": bb.iloc[:, 0],
-        "MA5_High": ta.wma(h, length=5),
-        "MA10_High": ta.wma(h, length=10),
-        "MA5_Low": ta.wma(l, length=5),
-        "MA10_Low": ta.wma(l, length=10),
-        "EMA50": ta.ema(c, length=50),
+        "Mid_BB": bb_mid,
+        "Top_BB": bb_up,
+        "Low_BB": bb_low,
+        "Dev1_Top": dev1_up,
+        "Dev1_Low": dev1_low,
+        "Dev2_Top": bb_up,
+        "Dev2_Low": bb_low,
+        "MAHI_5": ma5_h,
+        "MAHI_10": ma10_h,
+        "MALO_5": ma5_l,
+        "MALO_10": ma10_l,
+        "EMA_50": ema50,
+        "CSD_Up": csd_up,
+        "CSD_Down": csd_dn,
+        "Extreme_Up": ext_up,
+        "Extreme_Down": ext_dn,
+        "Momentum_Up": mom_up,
+        "Momentum_Down": mom_dn,
+        "Fractal_Up": frac_up,
+        "Fractal_Down": frac_dn,
+    }, index=c.index)
+
+
+def _build_bbma_momentum(c: pd.Series) -> pd.DataFrame | None:
+    bb2 = ta.bbands(c, length=20, std=2)
+    ema50 = ta.ema(c, length=50)
+    if bb2 is None or bb2.shape[1] < 2 or ema50 is None:
+        return None
+    bb_mid = bb2.iloc[:, 1]
+    return pd.DataFrame({
+        "Trend_Spread": (c - ema50) + (c - bb_mid),
+        "Zero_Line": 0.0,
     }, index=c.index)
 
 
@@ -655,6 +699,7 @@ def get_indicator(symbol: str, name: str, tf: str = "1D", range_key: str = ""):
         "tech_rat": lambda: _build_tech_rat(c),
         "tsi_tr": lambda: c.rolling(14).corr(pd.Series(np.arange(len(c)), index=df.index)),
         "bbma": lambda: _build_bbma(h, l, c),
+        "bbma_momentum": lambda: _build_bbma_momentum(c),
     }
 
     if key not in builders:
