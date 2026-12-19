@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ArthaView · India Markets Terminal</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M16 44L27 33L35 40L48 21' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M39 21H48V30' stroke='%2334d399' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <!-- Unique Typography (Calligraphy & Tabular Numbers) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons (ISC License) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- KLineChart (Apache 2.0 License) -->
+  <script src="https://cdn.jsdelivr.net/npm/klinecharts@9.8.12/dist/umd/klinecharts.min.js"></script>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- TOP WORKSPACE BAR -->
+  <header class="topbar">
+    <div class="tb-left">
+      <div class="brand-mark" title="ArthaView">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17l6-6 4 4 8-10" />
+          <path d="M16 5h5v5" stroke="#6ee7b7" />
+        </svg>
+      </div>
+      <div class="symbol-box">
+        <i data-lucide="search" class="icon-sm"></i>
+        <input id="searchInput" type="text" placeholder="Search NSE/BSE (Ctrl+K)" autocomplete="off" />
+        <div id="searchResults" class="dropdown hidden"></div>
+      </div>
+
+      <!-- Time Interval Dropdown (Screenshot 2) -->
+      <div class="menu-wrap">
+        <button id="tfBtn" class="tb-btn"><span id="tfLabel">1D</span> <i data-lucide="chevron-down" class="icon-xs"></i></button>
+        <div id="tfMenu" class="dropdown menu-panel hidden" style="max-height: 420px; overflow-y: auto;">
+          <div class="menu-group">MINUTES</div>
+          <div class="menu-item" onclick="setIntervalTf('1m')">1 minute</div>
+          <div class="menu-item" onclick="setIntervalTf('2m')">2 minutes</div>
+          <div class="menu-item" onclick="setIntervalTf('3m')">3 minutes</div>
+          <div class="menu-item" onclick="setIntervalTf('5m')">5 minutes</div>
+          <div class="menu-item" onclick="setIntervalTf('10m')">10 minutes</div>
+          <div class="menu-item" onclick="setIntervalTf('15m')">15 minutes</div>
+          <div class="menu-item" onclick="setIntervalTf('30m')">30 minutes</div>
+          <div class="menu-item" onclick="setIntervalTf('45m')">45 minutes</div>
+
+          <div class="menu-group">HOURS</div>
+          <div class="menu-item" onclick="setIntervalTf('1h')">1 hour</div>
+          <div class="menu-item" onclick="setIntervalTf('2h')">2 hours</div>
+          <div class="menu-item" onclick="setIntervalTf('3h')">3 hours</div>
+          <div class="menu-item" onclick="setIntervalTf('4h')">4 hours</div>
+
+          <div class="menu-group">DAYS</div>
+          <div class="menu-item" onclick="setIntervalTf('1D')">1 day</div>
+          <div class="menu-item" onclick="setIntervalTf('1W')">1 week</div>
+          <div class="menu-item" onclick="setIntervalTf('1M')">1 month</div>
+          <div class="menu-item" onclick="setIntervalTf('3M')">3 months</div>
+          <div class="menu-item" onclick="setIntervalTf('6M')">6 months</div>
+          <div class="menu-item" onclick="setIntervalTf('12M')">12 months</div>
+        </div>
+      </div>
+
+      <!-- Candle Style Dropdown (Screenshot 4) -->
+      <div class="menu-wrap">
+        <button id="candleBtn" class="tb-btn" title="Chart Style">
+          <i data-lucide="candlestick-chart" class="icon-sm"></i>
+          <i data-lucide="chevron-down" class="icon-xs"></i>
+        </button>
+        <div id="candleMenu" class="dropdown menu-panel hidden">
+          <div class="menu-item" onclick="setCandleStyle('ohlc')"><i data-lucide="bar-chart-2" class="icon-sm"></i> Bars (OHLC)</div>
+          <div class="menu-item" onclick="setCandleStyle('candle_solid')"><i data-lucide="candlestick-chart" class="icon-sm"></i> Candles</div>
+          <div class="menu-item" onclick="setCandleStyle('candle_stroke')"><i data-lucide="activity" class="icon-sm"></i> Hollow candles</div>
+          <div class="menu-item" onclick="setCandleStyle('area')"><i data-lucide="trending-up" class="icon-sm"></i> Area</div>
+          <div class="menu-item" onclick="setCandleStyle('candle_up_stroke')"><i data-lucide="columns" class="icon-sm"></i> Volume / Outline</div>
+          <div class="menu-item" onclick="setCandleStyle('heikin_ashi')"><i data-lucide="flame" class="icon-sm"></i> Heikin-Ashi</div>
+        </div>
+      </div>
+
+      <!-- Indicators Button (Screenshot 3) -->
+      <button id="indBtn" class="tb-btn">
+        <i data-lucide="sliders-horizontal" class="icon-sm"></i>
+        <span>Indicators</span>
+      </button>
+    </div>
+
+    <div class="tb-right">
+      <!-- Multi-Chart Layout Switcher -->
+      <div class="menu-wrap">
+        <button id="layoutBtn" class="tb-btn" title="Chart Layout">
+          <i data-lucide="layout-grid" class="icon-sm"></i> <span id="layoutLabel">1x1</span> <i data-lucide="chevron-down" class="icon-xs"></i>
+        </button>
+        <div id="layoutMenu" class="dropdown menu-panel hidden" style="right:0;left:auto;min-width:150px;">
+          <div class="menu-item" onclick="setChartLayout('1x1')"><i data-lucide="square" class="icon-sm"></i> 1×1 Single</div>
+          <div class="menu-item" onclick="setChartLayout('2x1')"><i data-lucide="columns-2" class="icon-sm"></i> 2×1 Split</div>
+          <div class="menu-item" onclick="setChartLayout('2x2')"><i data-lucide="grid-2x2" class="icon-sm"></i> 2×2 Quad</div>
+        </div>
+      </div>
+      <button class="tb-btn" onclick="addCurrentToWatchlist()" title="Add to Watchlist">
+        <i data-lucide="bookmark-plus" class="icon-sm"></i> <span>Watch</span>
+      </button>
+      <button class="tb-btn" onclick="takeSnapshot()" title="Download Chart Snapshot (PNG)">
+        <i data-lucide="camera" class="icon-sm"></i> <span>Snapshot</span>
+      </button>
+      <button class="tb-btn" onclick="clearDrawings()" title="Clear Drawings">
+        <i data-lucide="trash-2" class="icon-sm"></i>
+      </button>
+      <button class="tb-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle Dark/Light Theme">
+        <i data-lucide="contrast" id="themeIcon" class="icon-sm"></i>
+      </button>
+      <button class="tb-btn" onclick="toggleFullscreen()" title="Fullscreen">
+        <i data-lucide="maximize-2" class="icon-sm"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE GRID -->
+  <div class="workspace">
+    <!-- Left Vertical Drawing Toolbar -->
+    <aside class="draw-bar">
+      <button class="draw-btn" data-draw="segment" onclick="startDraw('segment')" title="Trendline"><i data-lucide="trending-up"></i></button>
+      <button class="draw-btn" data-draw="rayLine" onclick="startDraw('rayLine')" title="Ray"><i data-lucide="move-up-right"></i></button>
+      <button class="draw-btn" data-draw="straightLine" onclick="startDraw('straightLine')" title="Extended Line"><i data-lucide="slash"></i></button>
+      <button class="draw-btn" data-draw="horizontalRayLine" onclick="startDraw('horizontalRayLine')" title="Horz Ray"><i data-lucide="arrow-right"></i></button>
+      <button class="draw-btn" data-draw="horizontalSegment" onclick="startDraw('horizontalSegment')" title="Horz Segment"><i data-lucide="git-commit-horizontal"></i></button>
+      <button class="draw-btn" data-draw="horizontalStraightLine" onclick="startDraw('horizontalStraightLine')" title="Horz Line"><i data-lucide="minus"></i></button>
+      <button class="draw-btn" data-draw="verticalRayLine" onclick="startDraw('verticalRayLine')" title="Vert Ray"><i data-lucide="arrow-up"></i></button>
+      <button class="draw-btn" data-draw="verticalSegment" onclick="startDraw('verticalSegment')" title="Vert Segment"><i data-lucide="git-commit-vertical"></i></button>
+      <button class="draw-btn" data-draw="verticalStraightLine" onclick="startDraw('verticalStraightLine')" title="Vert Line"><i data-lucide="separator-vertical"></i></button>
+      <button class="draw-btn" data-draw="priceLine" onclick="startDraw('priceLine')" title="Price Line"><i data-lucide="indian-rupee"></i></button>
+      <button class="draw-btn" data-draw="priceChannelLine" onclick="startDraw('priceChannelLine')" title="Price Channel"><i data-lucide="columns-2"></i></button>
+      <button class="draw-btn" data-draw="parallelStraightLine" onclick="startDraw('parallelStraightLine')" title="Parallel Channel"><i data-lucide="align-justify"></i></button>
+      <button class="draw-btn" data-draw="fibonacciLine" onclick="startDraw('fibonacciLine')" title="Fib Retracement"><i data-lucide="list"></i></button>
+      <button class="draw-btn" data-draw="simpleAnnotation" onclick="startDraw('simpleAnnotation')" title="Text Note"><i data-lucide="type"></i></button>
+      <button class="draw-btn" data-draw="simpleTag" onclick="startDraw('simpleTag')" title="Tag"><i data-lucide="tag"></i></button>
+      <div class="divider"></div>
+      <button class="draw-btn" id="magnetBtn" onclick="cycleMagnetMode()" title="Magnet: Off"><i data-lucide="magnet"></i></button>
+      <button class="draw-btn" id="lockBtn" onclick="toggleLockDrawings()" title="Lock Drawings"><i data-lucide="unlock"></i></button>
+      <button class="draw-btn" id="visBtn" onclick="toggleVisibleDrawings()" title="Hide/Show All"><i data-lucide="eye"></i></button>
+      <button class="draw-btn" id="undoBtn" onclick="undoDrawing()" title="Undo"><i data-lucide="undo-2"></i></button>
+      <button class="draw-btn" id="redoBtn" onclick="redoDrawing()" title="Redo"><i data-lucide="redo-2"></i></button>
+      <button class="draw-btn danger" onclick="clearDrawings()" title="Clear All"><i data-lucide="trash-2"></i></button>
+    </aside>
+
+    <!-- Center Chart & Bottom Range Bar -->
+    <main class="chart-area">
+      <div class="chart-header">
+        <div class="ch-left">
+          <span id="hdrSymbol" class="hdr-sym">^NSEI</span>
+          <span id="hdrPrice" class="hdr-price mono">--</span>
+          <span id="hdrChange" class="hdr-chg mono">--</span>
+          <span id="ohlcLegend" class="ohlc-legend mono">
+            O <span>--</span> &nbsp; H <span>--</span> &nbsp; L <span>--</span> &nbsp; C <span>--</span> &nbsp; <span>--</span>
+          </span>
+        </div>
+        <div class="ch-paper">
+          <span class="paper-cash mono" id="hdrPaperCash" title="Virtual Cash">₹10,00,000</span>
+          <input id="paperQty" class="paper-qty mono" type="number" value="10" min="1" title="Order Quantity" />
+          <button class="paper-btn buy" onclick="placeQuickPaperOrder('BUY')">Buy</button>
+          <button class="paper-btn sell" onclick="placeQuickPaperOrder('SELL')">Sell</button>
+        </div>
+      </div>
+
+      <div id="chartGrid" class="chart-grid layout-1x1">
+        <div class="chart-pane active-pane" id="chartPane0" onclick="setActiveSlot(0)">
+          <div class="pane-bar"><span class="pane-sym" id="paneSym0">^NSEI</span><span class="pane-px mono" id="panePx0">--</span></div>
+          <div id="chartCanvas0" class="pane-canvas"></div>
+        </div>
+        <div class="chart-pane hidden" id="chartPane1" onclick="setActiveSlot(1)">
+          <div class="pane-bar"><span class="pane-sym" id="paneSym1">RELIANCE.NS</span><span class="pane-px mono" id="panePx1">--</span></div>
+          <div id="chartCanvas1" class="pane-canvas"></div>
+        </div>
+        <div class="chart-pane hidden" id="chartPane2" onclick="setActiveSlot(2)">
+          <div class="pane-bar"><span class="pane-sym" id="paneSym2">TCS.NS</span><span class="pane-px mono" id="panePx2">--</span></div>
+          <div id="chartCanvas2" class="pane-canvas"></div>
+        </div>
+        <div class="chart-pane hidden" id="chartPane3" onclick="setActiveSlot(3)">
+          <div class="pane-bar"><span class="pane-sym" id="paneSym3">HDFCBANK.NS</span><span class="pane-px mono" id="panePx3">--</span></div>
+          <div id="chartCanvas3" class="pane-canvas"></div>
+        </div>
+      </div>
+
+      <!-- STRATEGY BACKTESTER DRAWER -->
+      <section id="strategyDrawer" class="strategy-drawer hidden">
+        <div class="sd-header">
+          <div class="sd-controls">
+            <span class="sd-title"><i data-lucide="flask-conical" class="icon-sm"></i> Strategy Tester</span>
+            <select id="stratSelect" class="sd-input">
+              <option value="SMA Crossover">SMA Crossover (20/50)</option>
+              <option value="EMA Crossover">EMA Crossover (12/26)</option>
+              <option value="RSI Mean Reversion">RSI Mean Reversion (30/70)</option>
+              <option value="MACD Signal Cross">MACD Signal Cross (12/26/9)</option>
+              <option value="Bollinger Band Breakout">Bollinger Band Breakout</option>
+              <option value="Supertrend Flip">Supertrend Flip (10,3)</option>
+            </select>
+            <label class="sd-lbl">Capital ₹ <input id="stratCapital" class="sd-input sd-num" type="number" value="1000000" step="10000" /></label>
+            <label class="sd-lbl">Comm <input id="stratComm" class="sd-input sd-sm" type="number" value="0.001" step="0.0005" /></label>
+            <button id="runStratBtn" class="sd-run-btn" onclick="runSelectedStrategy()">Run Backtest</button>
+            <button class="tb-btn" onclick="clearStrategyMarkers()" title="Remove Buy/Sell Markers">Clear Markers</button>
+          </div>
+          <button class="icon-close" onclick="toggleStrategyDrawer(false)" title="Close Strategy Tester"><i data-lucide="x"></i></button>
+        </div>
+
+        <div id="stratKpis" class="sd-kpis">
+          <div class="sd-kpi"><span>Net Return</span><strong id="kpiReturn">--</strong></div>
+          <div class="sd-kpi"><span>Buy &amp; Hold</span><strong id="kpiBuyHold">--</strong></div>
+          <div class="sd-kpi"><span>Win Rate</span><strong id="kpiWinRate">--</strong></div>
+          <div class="sd-kpi"><span>Trades</span><strong id="kpiTrades">--</strong></div>
+          <div class="sd-kpi"><span>Max Drawdown</span><strong id="kpiMaxDD">--</strong></div>
+          <div class="sd-kpi"><span>Sharpe Ratio</span><strong id="kpiSharpe">--</strong></div>
+          <div class="sd-kpi"><span>Final Equity</span><strong id="kpiEquity">--</strong></div>
+        </div>
+
+        <div class="sd-table-wrap">
+          <table class="sd-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Size</th>
+                <th>Entry Time</th>
+                <th>Entry Price</th>
+                <th>Exit Time</th>
+                <th>Exit Price</th>
+                <th>PnL (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="stratTradesBody">
+              <tr><td colspan="7" class="sd-empty">Select a strategy and click Run Backtest.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Bottom-Left Range Bar (1D to All) -->
+      <footer class="bottom-bar">
+        <div class="range-btns" id="rangeBar">
+          <button data-range="1D">1D</button>
+          <button data-range="5D">5D</button>
+          <button data-range="1M">1M</button>
+          <button data-range="3M">3M</button>
+          <button data-range="6M">6M</button>
+          <button data-range="YTD">YTD</button>
+          <button data-range="1Y" class="active">1Y</button>
+          <button data-range="5Y">5Y</button>
+          <button data-range="ALL">All</button>
+        </div>
+        <div class="bb-right">
+          <button class="bb-strat-btn" onclick="toggleStrategyDrawer()">Strategy Tester</button>
+          <div class="clock mono" id="istClock">--:--:-- IST</div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Right Sidebar Tabs: Watchlist, Alerts, Paper, Screener -->
+    <aside class="right-bar">
+      <div class="rb-tabs" id="rbTabs">
+        <button class="rb-tab active" data-tab="watchlist" onclick="switchRightTab('watchlist')">Watch</button>
+        <button class="rb-tab" data-tab="alerts" onclick="switchRightTab('alerts')">Alerts</button>
+        <button class="rb-tab" data-tab="paper" onclick="switchRightTab('paper')">Paper</button>
+        <button class="rb-tab" data-tab="screener" onclick="switchRightTab('screener')">Screener</button>
+      </div>
+
+      <!-- TAB 1: WATCHLIST & QUOTE -->
+      <div id="tab-watchlist" class="rb-pane">
+        <div class="panel-card">
+          <div class="panel-title">Watchlist</div>
+          <div id="watchlistItems" class="wl-list"></div>
+        </div>
+
+        <div class="panel-card quote-card">
+          <div class="q-sym" id="quoteSymbol">^NSEI</div>
+          <div class="q-price mono" id="quotePrice">--</div>
+          <div class="q-chg mono" id="quoteChange">--</div>
+          <div class="q-meta">Volume: <span id="quoteVolume" class="mono">--</span></div>
+          <div class="q-meta">Exchange: <span id="quoteEx">NSE / BSE</span></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PRICE & INDICATOR ALERTS -->
+      <div id="tab-alerts" class="rb-pane hidden">
+        <div class="panel-card">
+          <div class="panel-title">New Alert (<span id="alertSymLabel">^NSEI</span>)</div>
+          <div class="side-form">
+            <select id="alertCond" class="sd-input">
+              <option value="price_above">Price Above (≥)</option>
+              <option value="price_below">Price Below (≤)</option>
+              <option value="rsi_above">RSI(14) Above (≥)</option>
+              <option value="rsi_below">RSI(14) Below (≤)</option>
+            </select>
+            <div class="side-row">
+              <input id="alertTarget" class="sd-input" type="number" step="0.05" placeholder="Target value..." style="flex:1;" />
+              <button class="sd-run-btn" onclick="createAlert()">Add</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel-card">
+          <div class="panel-head-row">
+            <span class="panel-title" style="margin:0;">Active &amp; Triggered</span>
+            <button class="mini-link" onclick="checkAlertsNow()">Check Now</button>
+          </div>
+          <div id="alertsList" class="side-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: PAPER TRADING & JOURNAL -->
+      <div id="tab-paper" class="rb-pane hidden">
+        <div class="panel-card">
+          <div class="panel-head-row">
+            <span class="panel-title" style="margin:0;">Paper Portfolio</span>
+            <button class="mini-link danger" onclick="resetPaperAccount()">Reset ₹10L</button>
+          </div>
+          <div class="paper-stats">
+            <div><span>Cash</span><strong id="paperCash" class="mono">--</strong></div>
+            <div><span>Equity</span><strong id="paperEquity" class="mono">--</strong></div>
+            <div><span>Unrealized</span><strong id="paperUnrealized" class="mono">--</strong></div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title">Open Positions</div>
+          <div id="paperPositions" class="side-list"></div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-title">Trade Journal</div>
+          <div id="paperTrades" class="side-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: NSE STOCK SCREENER -->
+      <div id="tab-screener" class="rb-pane hidden">
+        <div class="panel-card">
+          <div class="panel-title">NSE Nifty 50 Screener</div>
+          <div class="side-row">
+            <select id="screenerFilter" class="sd-input" style="flex:1;">
+              <option value="all">All Nifty 50 Sample</option>
+              <option value="rsi_oversold">RSI Oversold (&lt;30)</option>
+              <option value="above_ema50">Above EMA 50</option>
+              <option value="volume_spike">Volume Spike (1.5x+)</option>
+              <option value="macd_bull">MACD Bullish</option>
+            </select>
+            <button id="scanBtn" class="sd-run-btn" onclick="runScreener()">Scan</button>
+          </div>
+        </div>
+        <div class="panel-card screener-card">
+          <div class="screener-wrap">
+            <table class="scr-table">
+              <thead>
+                <tr>
+                  <th onclick="sortScreener('short')">Stock</th>
+                  <th onclick="sortScreener('price')">Price</th>
+                  <th onclick="sortScreener('chg_pct')">Chg%</th>
+                  <th onclick="sortScreener('rsi')">RSI</th>
+                  <th onclick="sortScreener('vol_ratio')">Vol</th>
+                </tr>
+              </thead>
+              <tbody id="screenerBody">
+                <tr><td colspan="5" class="sd-empty">Click Scan to screen Nifty 50.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- INDICATORS, METRICS & STRATEGIES MODAL -->
+  <div id="indModal" class="modal-backdrop hidden">
+    <div class="modal-box modal-wide">
+      <div class="modal-head">
+        <h3>Indicators, metrics, and strategies</h3>
+        <button id="closeIndModal" class="icon-close"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="modal-search">
+        <i data-lucide="search" class="icon-sm"></i>
+        <input id="indSearch" type="text" placeholder="Search indicator, strategy, or pattern..." />
+      </div>
+
+      <div class="modal-body">
+        <!-- Left Navigation Sidebar -->
+        <aside class="modal-sidebar">
+          <div class="ms-group">PERSONAL</div>
+          <button class="ms-item" data-side="favorites"><i data-lucide="star" class="icon-sm"></i> Favorites</button>
+          <button class="ms-item" data-side="my_scripts"><i data-lucide="user" class="icon-sm"></i> My scripts</button>
+          <button class="ms-item" data-side="purchased"><i data-lucide="wallet" class="icon-sm"></i> Purchased</button>
+
+          <div class="ms-group">BUILT-IN</div>
+          <button class="ms-item active" data-side="technicals"><i data-lucide="activity" class="icon-sm"></i> Technicals</button>
+          <button class="ms-item" data-side="fundamentals"><i data-lucide="bar-chart-3" class="icon-sm"></i> Fundamentals</button>
+
+          <div class="ms-group">COMMUNITY</div>
+          <button class="ms-item" data-side="editors"><i data-lucide="bookmark" class="icon-sm"></i> Editors' picks</button>
+          <button class="ms-item" data-side="top"><i data-lucide="trending-up" class="icon-sm"></i> Top</button>
+          <button class="ms-item" data-side="trending"><i data-lucide="flame" class="icon-sm"></i> Trending</button>
+          <button class="ms-item" data-side="marketplace"><i data-lucide="shopping-bag" class="icon-sm"></i> Marketplace</button>
+        </aside>
+
+        <!-- Right Content Pane -->
+        <section class="modal-content">
+          <div class="modal-tabs" id="indTabs">
+            <button class="mt-pill active" data-tab="Indicators">Indicators</button>
+            <button class="mt-pill" data-tab="Strategies">Strategies</button>
+            <button class="mt-pill" data-tab="Profiles">Profiles</button>
+            <button class="mt-pill" data-tab="Patterns">Patterns</button>
+            <button class="mt-pill" data-tab="Options">Options</button>
+          </div>
+          <div class="ind-list-head">SCRIPT NAME</div>
+          <div id="indList" class="ind-list"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
